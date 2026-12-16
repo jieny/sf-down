@@ -15,6 +15,7 @@ export interface DownloadOptions {
     concurrency?: number;
     // connectTimeoutMs?: number;
     reqTimeoutMs?: number;
+    baseUrl?: string;
 }
 interface FileItem {
     title: string;
@@ -34,6 +35,7 @@ export class Downloader {
     private readonly agent: https.Agent;
     private readonly httpAgent: http.Agent;
     public readonly reqTimeoutMs: number;
+    public readonly baseUrl: string;
     public constructor(options: DownloadOptions) {
         if (!options.paths || options.paths.length === 0) {
             throw new TypeError('No paths provided for download.');
@@ -48,6 +50,7 @@ export class Downloader {
         this.agent = new https.Agent(agentOptions);
         this.httpAgent = new http.Agent(agentOptions);
         this.reqTimeoutMs = options.reqTimeoutMs || DEFAULT_REQUEST_TIMEOUT_MS;
+        this.baseUrl = options.baseUrl || DOWNLOAD_BASE_URL;
         this.rssUrls = options.paths.map(path => {
             return `${BASE_URL}/projects/${options.project}/rss?path=${(path)}`;
         });
@@ -70,7 +73,7 @@ export class Downloader {
             const normalizedPath = filePath.startsWith('/') ? filePath : `/${filePath}`;
             files.push({
                 title: filePath,
-                link: `${DOWNLOAD_BASE_URL}/project/${this.project}${normalizedPath}?viasf=1`,
+                link: `${this.baseUrl}/project/${this.project}${normalizedPath}?viasf=1`,
                 refer: linkElement.textContent || '',
             });
         }

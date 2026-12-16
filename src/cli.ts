@@ -1,6 +1,6 @@
 #! /usr/bin/env node
 import { Command } from "commander";
-import { Downloader } from "./downloader.js";
+import { Downloader, DOWNLOAD_BASE_URL } from "./downloader.js";
 import * as pkg from '../package.json';
 const program = new Command();
 interface CliOptions {
@@ -8,6 +8,7 @@ interface CliOptions {
     dir: string;
     concurrency: number;
     timeout: number;
+    mirror: string;
     paths: string[];
 }
 program
@@ -18,6 +19,7 @@ program
     .option('-d, --dir [dir]', 'Directory to save downloaded files', './files')
     .option('-c, --concurrency [number]', 'Number of concurrent downloads', (value) => parseInt(value, 10), 4)
     .option('-t, --timeout [ms]', 'Request timeout in milliseconds', (value) => parseInt(value, 10), 10000)
+    .option('--mirror [url]', 'Download mirror base URL, e.g. https://nchc.dl.sourceforge.net', DOWNLOAD_BASE_URL)
     .requiredOption('-P, --paths <paths...>', 'Paths to download, e.g., /os/Recalbox_-_Pi0-1')
     .action(async (options: CliOptions) => {
         const downloader = new Downloader({
@@ -26,6 +28,7 @@ program
             saveDir: options.dir,
             concurrency: options.concurrency,
             reqTimeoutMs: options.timeout,
+            baseUrl: options.mirror,
         });
         try {
             await downloader.download();

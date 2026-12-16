@@ -46,7 +46,7 @@ export class Downloader {
         });
         this.reqTimeoutMs = options.reqTimeoutMs || DEFAULT_REQUEST_TIMEOUT_MS;
         this.rssUrls = options.paths.map(path => {
-            return `${BASE_URL}/project/${options.project}/rss?path=${(path)}`;
+            return `${BASE_URL}/projects/${options.project}/rss?path=${(path)}`;
         });
     }
     private async fetchRss(url: string, files: FileItem[]) {
@@ -58,7 +58,7 @@ export class Downloader {
         const parser = new DOMParser();
         const xmlDoc = parser.parseFromString(xml, "application/xml");
         const items = xmlDoc.getElementsByTagName("item");
-        
+
         for (let i = 0; i < items.length; i++) {
             const item = items[i] as Element;
             const titleElement = item.getElementsByTagName("title")[0] as Element;
@@ -74,7 +74,7 @@ export class Downloader {
     private async getFileList() {
         const files: FileItem[] = [];
         await Promise.all(this.rssUrls.map(url => this.fetchRss(url, files)));
-        
+
         return files;
     }
     private async httpsGet(file: FileItem): Promise<IncomingMessage> {

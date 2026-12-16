@@ -8,6 +8,7 @@
 	"bin": "dist/cjs/cli.js",
 	"scripts": {
 		"build": "tsc --project tsconfig.esm.json && tsc --project tsconfig.cjs.json",
+		"postbuild": "node -e \"require('fs').copyFileSync('package.json', 'dist/package.json')\"",
 		"prepublishOnly": "npm run build && shx cp package.json dist/",
 		"lint:fix": "biome lint --write",
 		"dev": "tsx src/cli.ts",

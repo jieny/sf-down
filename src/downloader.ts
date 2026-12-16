@@ -1,4 +1,6 @@
+import * as http from 'http';
 import * as https from 'https';
+import { https as redirectHttps } from 'follow-redirects';
 import { DOMParser } from '@xmldom/xmldom';
 import * as fs from 'fs/promises';
 import * as path from 'path';
@@ -24,13 +26,13 @@ export const DEFAULT_REQUEST_TIMEOUT_MS = 10_000;
 export const DEFAULT_SAVE_DIR = './files';
 export const BASE_URL = 'https://sourceforge.net'
 export const DOWNLOAD_BASE_URL = 'https://master.dl.sourceforge.net';
-const USER_AGENT = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/139.0.0.0 Safari/537.36 Edg/139.0.0.0';
 export class Downloader {
     public readonly paths: string[];
     public readonly project: string
     public readonly saveDir: string;
     public readonly rssUrls: string[];
     private readonly agent: https.Agent;
+    private readonly httpAgent: http.Agent;
     public readonly reqTimeoutMs: number;
     public constructor(options: DownloadOptions) {
         if (!options.paths || options.paths.length === 0) {
@@ -39,11 +41,12 @@ export class Downloader {
         this.paths = options.paths;
         this.project = options.project;
         this.saveDir = options.saveDir || DEFAULT_SAVE_DIR;
-        this.agent = new https.Agent({
+        const agentOptions = {
             keepAlive: true,
             maxSockets: options.concurrency || DEFAULT_CONCURRENCY,
-            // timeout: options.connectTimeoutMs || DEFAULT_CONNECT_TIMEOUT_MS,
-        });
+        };
+        this.agent = new https.Agent(agentOptions);
+        this.httpAgent = new http.Agent(agentOptions);
         this.reqTimeoutMs = options.reqTimeoutMs || DEFAULT_REQUEST_TIMEOUT_MS;
         this.rssUrls = options.paths.map(path => {
             return `${BASE_URL}/projects/${options.project}/rss?path=${(path)}`;
@@ -64,9 +67,10 @@ export class Downloader {
             const titleElement = item.getElementsByTagName("title")[0] as Element;
             const linkElement = item.getElementsByTagName("link")[0] as Element;
             const filePath = titleElement.textContent || '';
+            const normalizedPath = filePath.startsWith('/') ? filePath : `/${filePath}`;
             files.push({
                 title: filePath,
-                link: `${DOWNLOAD_BASE_URL}/project/${this.project}${filePath}?viasf=1`,
+                link: `${DOWNLOAD_BASE_URL}/project/${this.project}${normalizedPath}?viasf=1`,
                 refer: linkElement.textContent || '',
             });
         }
@@ -79,16 +83,14 @@ export class Downloader {
     }
     private async httpsGet(file: FileItem): Promise<IncomingMessage> {
         const getPromise = new Promise<IncomingMessage>((resolve, reject) => {
-            const req = https.get(file.link, {
-                agent: this.agent,
+            const req = redirectHttps.get(file.link, {
+                agents: {
+                    http: this.httpAgent,
+                    https: this.agent,
+                },
                 headers: {
-                    "User-Agent": USER_AGENT,
-                    "Referer": file.refer || BASE_URL,
                     'DNT': '1',
                     'Upgrade-Insecure-Requests': '1',
-                    'sec-ch-ua': '"Not;A=Brand";v="99", "Microsoft Edge";v="139", "Chromium";v="139"',
-                    'sec-ch-ua-mobile': '?0',
-                    'sec-ch-ua-platform': '"Windows"',
                 },
             }, (res: IncomingMessage) => {
                 if (res.statusCode && (res.statusCode < 200 || res.statusCode >= 300)) {
@@ -124,13 +126,8 @@ export class Downloader {
             // dispatcher: this.pool,
             method: 'GET',
             headers: {
-                "User-Agent": USER_AGENT,
-                "Referer": file.refer || BASE_URL,
                 'DNT': '1',
                 'Upgrade-Insecure-Requests': '1',
-                'sec-ch-ua': '"Not;A=Brand";v="99", "Microsoft Edge";v="139", "Chromium";v="139"',
-                'sec-ch-ua-mobile': '?0',
-                'sec-ch-ua-platform': '"Windows"',
             },
         });
         if (!response.ok) {

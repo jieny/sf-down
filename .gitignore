@@ -4,3 +4,4 @@ files/
 *.tgz
 .idea/
 /package-lock.json
+/pnpm-workspace.yaml

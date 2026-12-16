@@ -16,6 +16,7 @@ export interface DownloadOptions {
     // connectTimeoutMs?: number;
     reqTimeoutMs?: number;
     baseUrl?: string;
+    fallbackMirrors?: string[];
 }
 interface FileItem {
     title: string;
@@ -27,6 +28,7 @@ export const DEFAULT_REQUEST_TIMEOUT_MS = 10_000;
 export const DEFAULT_SAVE_DIR = './files';
 export const BASE_URL = 'https://sourceforge.net'
 export const DOWNLOAD_BASE_URL = 'https://master.dl.sourceforge.net';
+export const DEFAULT_FALLBACK_MIRRORS = ['https://zenlayer.dl.sourceforge.net'];
 export class Downloader {
     public readonly paths: string[];
     public readonly project: string
@@ -36,6 +38,7 @@ export class Downloader {
     private readonly httpAgent: http.Agent;
     public readonly reqTimeoutMs: number;
     public readonly baseUrl: string;
+    public readonly fallbackMirrors: string[];
     public constructor(options: DownloadOptions) {
         if (!options.paths || options.paths.length === 0) {
             throw new TypeError('No paths provided for download.');
@@ -51,6 +54,7 @@ export class Downloader {
         this.httpAgent = new http.Agent(agentOptions);
         this.reqTimeoutMs = options.reqTimeoutMs || DEFAULT_REQUEST_TIMEOUT_MS;
         this.baseUrl = options.baseUrl || DOWNLOAD_BASE_URL;
+        this.fallbackMirrors = options.fallbackMirrors || DEFAULT_FALLBACK_MIRRORS;
         this.rssUrls = options.paths.map(path => {
             return `${BASE_URL}/projects/${options.project}/rss?path=${(path)}`;
         });
@@ -84,9 +88,9 @@ export class Downloader {
 
         return files;
     }
-    private async httpsGet(file: FileItem): Promise<IncomingMessage> {
+    private async httpsGet(link: string): Promise<IncomingMessage> {
         const getPromise = new Promise<IncomingMessage>((resolve, reject) => {
-            const req = redirectHttps.get(file.link, {
+            const req = redirectHttps.get(link, {
                 agents: {
                     http: this.httpAgent,
                     https: this.agent,
@@ -97,7 +101,7 @@ export class Downloader {
                 },
             }, (res: IncomingMessage) => {
                 if (res.statusCode && (res.statusCode < 200 || res.statusCode >= 300)) {
-                    reject(new Error(`Failed to download file ${file.link}: ${res.statusCode} ${res.statusMessage}`));
+                    reject(new Error(`Failed to download file ${link}: ${res.statusCode} ${res.statusMessage}`));
                     return;
                 }
                 resolve(res)
@@ -112,7 +116,23 @@ export class Downloader {
         return getPromise;
     }
     private async downloadLegacy(file: FileItem) {
-        const response = await this.httpsGet(file);
+        const mirrors = [this.baseUrl, ...this.fallbackMirrors];
+        let lastError: unknown;
+        for (const mirror of mirrors) {
+            const link = file.link.replace(this.baseUrl, mirror);
+            try {
+                await this.downloadFromUrl(file, link);
+                return;
+            } catch (err) {
+                lastError = err;
+                const code = (err as NodeJS.ErrnoException).code;
+                console.warn(`Download ${file.title} failed via ${mirror}${code ? ` (${code})` : ''}, switching mirror...`);
+            }
+        }
+        throw lastError;
+    }
+    private async downloadFromUrl(file: FileItem, link: string) {
+        const response = await this.httpsGet(link);
         const saveDir = path.join(this.saveDir, path.dirname(file.title));
         await fs.mkdir(saveDir, { recursive: true });
         const filename = path.basename(file.title);
